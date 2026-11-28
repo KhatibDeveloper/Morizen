@@ -18,11 +18,23 @@ jobs:
         include:
           - name: windows-x64
             os: windows-latest
+            target: x86_64-pc-windows-msvc
+            dir: morizen-launcher-windows-x64
             archive: morizen-launcher-windows-x64.zip
+            binary: horizon-launcher.exe
+            rustflags: -C target-feature=+crt-static
+          # 32-bit Windows (older PCs and tablets): the same launcher, built for i686.
+          - name: windows-x86
+            os: windows-latest
+            target: i686-pc-windows-msvc
+            dir: morizen-launcher-windows-x86
+            archive: morizen-launcher-windows-x86.zip
             binary: horizon-launcher.exe
             rustflags: -C target-feature=+crt-static
           - name: linux-x64
             os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            dir: morizen-launcher-linux-x86_64
             archive: morizen-launcher-linux-x86_64.tar.gz
             binary: horizon-launcher
             rustflags: ''
@@ -53,18 +65,20 @@ jobs:
           sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev libasound2-dev
       - name: Check formatting
         run: cargo fmt --check
+      - name: Add the build target
+        run: rustup target add ${{ matrix.target }}
       - name: Test the launcher
-        run: cargo test --locked --lib
+        run: cargo test --locked --lib --target ${{ matrix.target }}
       - name: Build the launcher
-        run: cargo build --release --locked
+        run: cargo build --release --locked --target ${{ matrix.target }}
       - name: Package Windows launcher only
         if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
         run: |
-          $app = "dist/morizen-launcher-windows-x64"
+          $app = "dist/${{ matrix.dir }}"
           New-Item -ItemType Directory -Force -Path $app | Out-Null
-          Copy-Item launcher/target/release/horizon-launcher.exe $app
+          Copy-Item "launcher/target/${{ matrix.target }}/release/${{ matrix.binary }}" $app
           @'
           Morizen launcher for Windows
           ============================
@@ -82,9 +96,9 @@ jobs:
         working-directory: .
         run: |
           set -euo pipefail
-          app=dist/morizen-launcher-linux-x86_64
+          app=dist/${{ matrix.dir }}
           mkdir -p "$app"
-          cp launcher/target/release/horizon-launcher "$app/"
+          cp "launcher/target/${{ matrix.target }}/release/${{ matrix.binary }}" "$app/"
           cat > "$app/README.txt" <<'EOF'
           Morizen launcher for Linux
           ==========================
@@ -131,10 +145,12 @@ jobs:
           Choose your system:
 
           - **Windows x64:** `morizen-launcher-windows-x64.zip`
+          - **Windows 32-bit:** `morizen-launcher-windows-x86.zip`
           - **Linux x64:** `morizen-launcher-linux-x86_64.tar.gz`
 
           Unpack the archive and start `horizon-launcher.exe` on Windows or
-          `./horizon-launcher` on Linux.
+          `./horizon-launcher` on Linux. The 32-bit Windows archive is the same launcher built
+          for older PCs and tablets (i686).
 
           - Minecraft Rust game versions come from the original, signed
             [`horizon-rust/horizon`](https://github.com/horizon-rust/horizon/releases) releases.
@@ -157,6 +173,7 @@ jobs:
           fi
           gh release upload release-launcher \
             dist/morizen-launcher-windows-x64.zip \
+            dist/morizen-launcher-windows-x86.zip \
             dist/morizen-launcher-linux-x86_64.tar.gz \
             dist/SHA256SUMS dist/SHA256SUMS.sig --clobber
           # The numbered release is the one people link to; the Android workflow adds the APK
@@ -170,9 +187,12 @@ jobs:
           The stable Morizen release.
 
           - **Windows x64:** \`morizen-launcher-windows-x64.zip\`
+          - **Windows 32-bit:** \`morizen-launcher-windows-x86.zip\`
           - **Linux x64:** \`morizen-launcher-linux-x86_64.tar.gz\`
           - **Android arm64:** \`morizen-android-arm64.apk\` (built by the Android workflow and
             attached to this release)
+          - **Android 32-bit (armv7):** \`morizen-android-armv7.apk\` (for older 32-bit phones,
+            built by the Android workflow and attached to this release)
 
           The launcher installs the game itself: Minecraft Rust builds come from the signed
           releases of [\`horizon-rust/horizon\`](https://github.com/horizon-rust/horizon).
@@ -184,5 +204,6 @@ jobs:
           fi
           gh release upload "$tag" \
             dist/morizen-launcher-windows-x64.zip \
+            dist/morizen-launcher-windows-x86.zip \
             dist/morizen-launcher-linux-x86_64.tar.gz \
             dist/SHA256SUMS dist/SHA256SUMS.sig --clobber

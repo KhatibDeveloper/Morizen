@@ -2732,7 +2732,7 @@ dependencies = [
 
 [[package]]
 name = "horizon-launcher"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "base64",
  "chrono",

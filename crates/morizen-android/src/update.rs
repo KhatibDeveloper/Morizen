@@ -11,7 +11,11 @@ use std::path::Path;
 /// alias is not used: the launcher's own `release-launcher` tag is marked latest, and it carries no
 /// version number.
 const FEED: &str = "https://api.github.com/repos/its-Kobi/Morizen/releases?per_page=30";
-/// The APK inside it. The app is built for arm64 only, so that is the one to take.
+/// The APK inside it: the one built for this device's ABI, since an arm64 APK cannot be installed
+/// on a 32-bit armv7 phone.
+#[cfg(target_arch = "arm")]
+const ASSET: &str = "morizen-android-armv7.apk";
+#[cfg(not(target_arch = "arm"))]
 const ASSET: &str = "morizen-android-arm64.apk";
 /// This build's version, from `Cargo.toml`: what the release's tag is compared with.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

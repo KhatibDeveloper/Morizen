@@ -79,11 +79,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android, armv7-linux-androideabi
           components: rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: morizen-android-arm64
+          shared-key: morizen-android
       - name: Check formatting
         run: >-
           cargo fmt --check -p horizon-client-input -p horizon-client -p horizon-prepare
@@ -108,12 +108,32 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: morizen-android-debug-keystore-v1
+      # The same app for the two phone ABIs: arm64 (all recent phones) and armv7 (older 32-bit
+      # ones). cargo-apk writes one APK per run, so each is copied aside before the next build.
       - name: Build the arm64 APK
-        run: cargo apk build --manifest-path crates/morizen-android/Cargo.toml
+        run: |
+          set -euo pipefail
+          cargo apk build --manifest-path crates/morizen-android/Cargo.toml \
+            --target aarch64-linux-android
+          mkdir -p dist
+          cp target/debug/apk/*.apk dist/morizen-android-arm64.apk
+      - name: Build the armv7 APK
+        run: |
+          set -euo pipefail
+          cargo apk build --manifest-path crates/morizen-android/Cargo.toml \
+            --target armv7-linux-androideabi
+          mkdir -p dist
+          cp target/debug/apk/*.apk dist/morizen-android-armv7.apk
       - uses: actions/upload-artifact@v4
         with:
           name: morizen-android-arm64-foundation
-          path: target/debug/apk/*.apk
+          path: dist/morizen-android-arm64.apk
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: morizen-android-armv7-foundation
+          path: dist/morizen-android-armv7.apk
           if-no-files-found: error
           retention-days: 14
       # The numbered release (`v<version>`) carries the launcher archives and this APK. The
@@ -130,4 +150,6 @@ jobs:
             sleep 20
           done
           gh release view "$tag" > /dev/null
-          gh release upload "$tag" target/debug/apk/morizen-android-arm64.apk --clobber
+          gh release upload "$tag" \
+            dist/morizen-android-arm64.apk \
+            dist/morizen-android-armv7.apk --clobber

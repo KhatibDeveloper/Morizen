@@ -61,10 +61,15 @@ pub const ASSET: Option<&str> = Some("horizon-linux-x86_64.tar.gz");
 pub const ASSET: Option<&str> = Some("horizon-macos-arm64.zip");
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 pub const ASSET: Option<&str> = Some("horizon-windows-x64.zip");
+// The 32-bit launcher installs the same x64 game: a 32-bit process can start it on 64-bit Windows,
+// and upstream publishes no 32-bit game build.
+#[cfg(all(target_os = "windows", target_arch = "x86"))]
+pub const ASSET: Option<&str> = Some("horizon-windows-x64.zip");
 #[cfg(not(any(
     all(target_os = "linux", target_arch = "x86_64"),
     all(target_os = "macos", target_arch = "aarch64"),
-    all(target_os = "windows", target_arch = "x86_64")
+    all(target_os = "windows", target_arch = "x86_64"),
+    all(target_os = "windows", target_arch = "x86")
 )))]
 pub const ASSET: Option<&str> = None;
 
@@ -74,10 +79,13 @@ pub const LAUNCHER_ASSET: Option<&str> = Some("horizon-launcher-linux-x86_64.tar
 pub const LAUNCHER_ASSET: Option<&str> = Some("horizon-launcher-macos-arm64.zip");
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 pub const LAUNCHER_ASSET: Option<&str> = Some("horizon-launcher-windows-x64.zip");
+#[cfg(all(target_os = "windows", target_arch = "x86"))]
+pub const LAUNCHER_ASSET: Option<&str> = Some("horizon-launcher-windows-x86.zip");
 #[cfg(not(any(
     all(target_os = "linux", target_arch = "x86_64"),
     all(target_os = "macos", target_arch = "aarch64"),
-    all(target_os = "windows", target_arch = "x86_64")
+    all(target_os = "windows", target_arch = "x86_64"),
+    all(target_os = "windows", target_arch = "x86")
 )))]
 pub const LAUNCHER_ASSET: Option<&str> = None;
 

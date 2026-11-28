@@ -1,6 +1,6 @@
 [package]
 name = "morizen-android"
-version = "1.0.4"
+version = "1.0.5"
 edition.workspace = true
 license.workspace = true
 rust-version = "1.90"
@@ -39,7 +39,9 @@ jni = "0.21"
 [package.metadata.android]
 package = "com.morizen.app"
 build_targets = ["aarch64-linux-android"]
-apk_name = "morizen-android-arm64"
+# No `apk_name`: cargo-apk names the APK after the package (`morizen-android.apk`). The workflow
+# copies it aside as `morizen-android-arm64.apk` or `morizen-android-armv7.apk` per build, which is
+# also the asset the app's own updater looks for (src/update.rs).
 strip = "strip"
 # The Rust edition's tables (`tables.zip`, produced by the Android workflow's `tables` job with
 # `horizon-prepare`) ship beside the app and are installed on the device; the icon and its

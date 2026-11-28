@@ -5,7 +5,7 @@ repository** at `C:\Users\Brothers\Desktop\Morizen` (GitHub
 `its-Kobi/Morizen`, branch `main`). The mods repository has its own
 `agent.txt` (`C:\Users\Brothers\Desktop\Morizen Mods\agent.txt`).
 
-Last updated: 2026-11-17 (native mods: Morinume 0.2.0 pin moves here; HUD text fast path and `HudBatch::fill` culling added for its FPS work).
+Last updated: 2026-11-28 (v1.0.5: 32-bit builds — Windows i686 launcher and Android armv7 APK — added to the GitHub Actions release pipeline).
 
 ---
 
@@ -108,6 +108,18 @@ what a native mod can do; they are listed in `list_native_mods`.
 
 ## 5. Morizen-specific decisions already shipped
 
+- **v1.0.5**: 32-bit builds, no gameplay change. `java-mod-bridge.yml`'s matrix
+  gained `windows-x86` (`i686-pc-windows-msvc`, asset
+  `morizen-launcher-windows-x86.zip`); `android.yml` builds both
+  `aarch64-linux-android` and `armv7-linux-androideabi` and attaches
+  `morizen-android-arm64.apk` + `morizen-android-armv7.apk` to `v<version>`.
+  `cargo-apk` names its output after the package (`morizen-android.apk`; the
+  `apk_name` metadata is gone), so the workflow copies it per ABI.
+  `crates/morizen-android/src/update.rs` picks the armv7 asset with
+  `cfg(target_arch = "arm")`; `launcher/src/backend.rs` gives the x86 launcher
+  its own `LAUNCHER_ASSET` (updates stay 32-bit) while `ASSET` still points at
+  the x64 game (a 32-bit process starts it on 64-bit Windows; upstream ships no
+  32-bit game).
 - **v1.0.4**: Android launcher restyled with `horizon_theme::BLOCKS_DARK`,
   automatic update check/download/install in `crates/morizen-android`, Android
   first-launch preset (`mobile_preset`, graphics resolution scale 75 on
