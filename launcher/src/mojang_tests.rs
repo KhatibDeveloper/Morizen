@@ -539,8 +539,14 @@ fn any_listed_version_comes_with_its_natives() {
     );
     assert!(!natives(&mac, "natives-windows-64").exists());
     let windows = platform("windows");
-    assert!(natives(&windows, "natives-windows-64").is_file());
-    assert!(!natives(&windows, "natives-windows-32").exists());
+    // Old versions name their Windows natives by the launcher's own word size.
+    let (built, absent) = if cfg!(target_pointer_width = "64") {
+        ("natives-windows-64", "natives-windows-32")
+    } else {
+        ("natives-windows-32", "natives-windows-64")
+    };
+    assert!(natives(&windows, built).is_file());
+    assert!(!natives(&windows, absent).exists());
     // Linux has no natives in this library: nothing to fetch for it, and no error.
     let linux = platform("linux");
     assert!(!linux.join("libraries").exists());
