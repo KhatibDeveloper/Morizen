@@ -116,14 +116,14 @@ jobs:
           cargo apk build --manifest-path crates/morizen-android/Cargo.toml \
             --target aarch64-linux-android
           mkdir -p dist
-          cp target/debug/apk/*.apk dist/morizen-android-arm64.apk
+          cp target/debug/apk/morizen-android.apk dist/morizen-android-arm64.apk
       - name: Build the armv7 APK
         run: |
           set -euo pipefail
           cargo apk build --manifest-path crates/morizen-android/Cargo.toml \
             --target armv7-linux-androideabi
           mkdir -p dist
-          cp target/debug/apk/*.apk dist/morizen-android-armv7.apk
+          cp target/debug/apk/morizen-android.apk dist/morizen-android-armv7.apk
       - uses: actions/upload-artifact@v4
         with:
           name: morizen-android-arm64-foundation
