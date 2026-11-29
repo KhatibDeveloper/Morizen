@@ -703,7 +703,10 @@ mod tests {
         let plain = start.elapsed();
         eprintln!("text build x{N}: literal {literal:?}, plain {plain:?}");
         assert_eq!(Text::plain_line("a").spans, Text::literal("a").spans);
-        assert_eq!(Text::plain_line("a").component(), Text::literal("a").component());
+        assert_eq!(
+            Text::plain_line("a").component(),
+            Text::literal("a").component()
+        );
         assert!(
             plain * 2 < literal,
             "plain {plain:?} is not 2x faster than literal {literal:?}"
