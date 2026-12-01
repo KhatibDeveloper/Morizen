@@ -31,20 +31,31 @@ pub fn version_of(release: &Release) -> String {
     }
 }
 
-/// The date of a nightly's version (`nightly-2026-10-28-0c02067`), or None for any other version.
+/// The date of a Nightly's or Snapshot's version (`nightly-2026-10-28-0c02067`,
+/// `snapshot-2026-11-29-1db5e59`), or None for any other version.
 pub fn date_of(version: &str) -> Option<&str> {
-    let date = version.strip_prefix("nightly-")?.get(..10)?;
+    let date = version
+        .strip_prefix("nightly-")
+        .or_else(|| version.strip_prefix("snapshot-"))?
+        .get(..10)?;
     is_date(date).then_some(date)
 }
 
-/// A Nightly's version as a player reads it: `Nightly · 4baa571` for `nightly-2026-10-29-4baa571`,
-/// or None for anything that is not one. The date is already on the row beside it.
+/// A Nightly's or Snapshot's version as a player reads it: `Nightly · 4baa571` for
+/// `nightly-2026-10-29-4baa571`, `Snapshot · 1db5e59` for `snapshot-2026-11-29-1db5e59`, or None for
+/// anything that is not one. The date is already on the row beside it.
 pub fn label(version: &str) -> Option<String> {
     date_of(version)?;
-    let commit = version.strip_prefix("nightly-")?.get(11..);
+    if let Some(commit) = version.strip_prefix("nightly-").map(|v| v.get(11..)) {
+        return Some(match commit {
+            Some(commit) if !commit.is_empty() => format!("Nightly · {commit}"),
+            _ => "Nightly".to_owned(),
+        });
+    }
+    let commit = version.strip_prefix("snapshot-")?.get(11..);
     Some(match commit {
-        Some(commit) if !commit.is_empty() => format!("Nightly · {commit}"),
-        _ => "Nightly".to_owned(),
+        Some(commit) if !commit.is_empty() => format!("Snapshot · {commit}"),
+        _ => "Snapshot".to_owned(),
     })
 }
 
@@ -131,6 +142,20 @@ mod tests {
         );
         assert_eq!(label("nightly-2026-10-29").as_deref(), Some("Nightly"));
         assert_eq!(label("v0.2.97"), None);
+    }
+
+    /// The live fork's builds are `snapshot-<date>-<commit>`: their own tag is the version they
+    /// install as, and they sort and prune exactly like a Nightly's.
+    #[test]
+    fn a_snapshot_keeps_its_own_tag() {
+        let tag = "snapshot-2026-11-29-1db5e59";
+        assert_eq!(date_of(tag), Some("2026-11-29"));
+        assert_eq!(label(tag).as_deref(), Some("Snapshot · 1db5e59"));
+        assert_eq!(date_of("snapshot-2026-11-29"), Some("2026-11-29"));
+        assert_eq!(label("snapshot-2026-11-29").as_deref(), Some("Snapshot"));
+        assert!(horizon_release_sign::is_snapshot(tag));
+        assert!(!horizon_release_sign::is_snapshot("v0.3.5"));
+        assert!(!horizon_release_sign::is_nightly(tag));
     }
 
     #[test]

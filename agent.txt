@@ -5,7 +5,7 @@ repository** at `C:\Users\Brothers\Desktop\Morizen` (GitHub
 `its-Kobi/Morizen`, branch `main`). The mods repository has its own
 `agent.txt` (`C:\Users\Brothers\Desktop\Morizen Mods\agent.txt`).
 
-Last updated: 2026-11-28 (v1.0.5: 32-bit builds — Windows i686 launcher and Android armv7 APK — added to the GitHub Actions release pipeline).
+Last updated: 2026-12-01 (upstream horizon-rust/horizon deleted; launcher now follows eltanschauung/horizon snapshots; mobile optimization started on branch mobile-optimization).
 
 ---
 
@@ -105,6 +105,52 @@ There are three kinds of mod content:
 
 Horizon's own extras (Zoom, minimap, HUD panels, recipes) are the reference for
 what a native mod can do; they are listed in `list_native_mods`.
+
+## 4b. Upstream Horizon is gone (2026-12-01)
+
+`horizon-rust/horizon` was removed from GitHub: `/repos/...`, its releases, tags and web pages
+all answer 404, even though the org listing still names it. The launcher's Versions tab therefore
+showed "Couldn't load releases. 404".
+
+The fix (in `launcher/src/backend.rs`):
+
+- `REPO` stays `horizon-rust/horizon` only for the legacy pinned digests
+  (`crates/horizon-release-sign/legacy-releases.txt`); nothing is fetched from it.
+- `GAME_REPO` is now `eltanschauung/horizon`, the live fork that publishes the same asset
+  names (`horizon-windows-x64.zip`, `horizon-linux-x86_64.tar.gz`, ...).
+- Its commits are published as `snapshot-<date>-<commit>` pre-releases, not `nightly`. The
+  checksums are signed twice: `SHA256SUMS.sig` for the `snapshot` channel and
+  `SHA256SUMS.v2.sig` for the exact tag. The launcher verifies the v2 signature with the fork's
+  public key, added to `crates/horizon-release-sign/release-keys.txt`
+  (`HrvG51TTNIl64lrJdk6LLSB6tvNqw7AP6iEmHPbsmEM=`). Never remove that key or snapshot installs
+  fail as "signature doesn't match".
+- `is_snapshot`, `snapshot_digest` (`horizon-release-sign`) and `snapshot_digest_in`
+  (`launcher/src/signed.rs`) implement the verification; `nightly::date_of`/`label` understand
+  `snapshot-*`, so snapshots sort after releases, the newest is the auto-update, older ones are
+  listed, and `nightly::after_update` prunes them.
+- The Versions page now carries a small "thanks to our subscribers for finding the broken build
+  link" label.
+
+Do not "restore" `GAME_REPO` to `horizon-rust/horizon`: that URL is dead. If the fork ever dies
+too, the durable fix is to publish our own desktop game builds from this repository's Actions
+(signed with Morizen's key) and point `GAME_REPO` at `its-Kobi/Morizen`; that has not been done.
+
+## 4c. Mobile optimization in flight (branch `mobile-optimization`)
+
+Started off `main` at v1.0.5, not yet committed (as of this note):
+
+- `crates/horizon-client-render/src/graphics.rs`: Android defaults (Vulkan not required on 32-bit,
+  OpenGL fallback, resolution 75, entity/cave culling, chunk upload budget, dynamic resolution on,
+  FPS overlay), `min_resolution_scale()` (25 on Android, 50 elsewhere), `dynamicResolution` read,
+  clamped and written.
+- `graphics_ui.rs`: `DynamicResolution` switch and a resolution slider that uses the 25% Android
+  floor.
+- `crates/horizon-client/src/dynamic_resolution.rs`: frame-time controller with unit tests; NOT yet
+  registered in `lib.rs` or wired into `Game`.
+- Still to do: perf overlay RAM from `/proc/self/statm`, the Android Mods page, release-mode APKs
+  in `android.yml`, `cargo apk build --release`, and the "Big Jump in Mobile Version" GitHub
+  Release. No on-device FPS/RAM numbers can be measured here; use APK/.so size and the in-game
+  overlay as proxies and say so honestly.
 
 ## 5. Morizen-specific decisions already shipped
 
