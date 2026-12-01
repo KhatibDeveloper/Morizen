@@ -75,6 +75,25 @@ pub fn nightly_digest_in(
     horizon_release_sign::nightly_digest(asset, sums.as_deref(), signature.as_deref(), keys)
 }
 
+/// The signed SHA-256 of `asset` in Snapshot `tag` (`snapshot-<date>-<commit>`): its checksums are
+/// signed for that tag in `SHA256SUMS.v2.sig` (`horizon_release_sign::snapshot_digest`).
+pub fn snapshot_digest_in(
+    repo: &str,
+    tag: &str,
+    asset: &str,
+    keys: &[PublicKey],
+    fetch: impl Fn(&str) -> Result<Option<Vec<u8>>, String>,
+) -> Result<String, String> {
+    let sums = fetch(&asset_url_in(repo, tag, SUMS))?;
+    let signature = fetch(&asset_url_in(
+        repo,
+        tag,
+        horizon_release_sign::SIGNATURE_V2,
+    ))?
+    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+    horizon_release_sign::snapshot_digest(tag, asset, sums.as_deref(), signature.as_deref(), keys)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,7 +119,7 @@ mod tests {
             ),
             "https://github.com/its-Kobi/Morizen/releases/download/launcher@1.2.3/horizon-launcher-windows-x64.zip"
         );
-        assert!(asset_url("v1.2.3", "game.zip").contains("horizon-rust/horizon"));
+        assert!(asset_url("v1.2.3", "game.zip").contains(GAME_REPO));
     }
 
     #[test]
@@ -129,7 +148,9 @@ mod tests {
         let signature = key.sign("v2099.01.01", sums.as_bytes());
         // GitHub as it answers for a signed release (any tag: the files are what a replay would serve).
         let signed = |url: &str| -> Result<Option<Vec<u8>>, String> {
-            assert!(url.starts_with("https://github.com/horizon-rust/horizon/releases/download/"));
+            assert!(url.starts_with(&format!(
+                "https://github.com/{GAME_REPO}/releases/download/"
+            )));
             Ok(Some(
                 if url.ends_with(".sig") {
                     signature.clone()

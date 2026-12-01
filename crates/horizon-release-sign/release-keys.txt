@@ -5,3 +5,6 @@
 MU4oiIQcCxkZvbwSjjXs7SySCuM6ywRQ3nGaJYZG0gw=
 # Morizen's own release key (its-Kobi/Morizen): signs the launcher-only release.
 gJSbfhRGRublcSre2ZdXy6+PvqIPQN4c2D3GzCZ/NnY=
+# The live Horizon fork (eltanschauung/horizon), which publishes the game builds now that
+# horizon-rust/horizon is gone. Snapshots are signed for their own tag in SHA256SUMS.v2.sig.
+HrvG51TTNIl64lrJdk6LLSB6tvNqw7AP6iEmHPbsmEM=

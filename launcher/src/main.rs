@@ -3865,11 +3865,25 @@ impl Launcher {
                 .map(|(_, n)| *n)
         };
         let used: u64 = self.installed.iter().filter_map(on_disk).sum();
+        // The build link broke when the old upstream repository vanished; subscribers reported it.
+        let thanks = plate(&t)
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .px(px(14.))
+            .py(px(10.))
+            .child(blocks::icon("heart", 16., t.accent))
+            .child(
+                text(theme::CAPTION)
+                    .text_color(t.muted)
+                    .child(tr("Thanks to our subscribers for finding the broken build link.")),
+            );
         let page = div()
             .flex()
             .flex_col()
             .gap(px(32.))
             .child(header)
+            .child(thanks)
             .children((used > 0).then(|| {
                 text(theme::UI).text_color(t.muted).child(trf(
                     "Installed versions use {size}.",

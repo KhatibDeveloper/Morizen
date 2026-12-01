@@ -66,6 +66,12 @@ and some are waiting for Ludovic:
   a secret of GitHub's `release` environment, which only real releases from main can use. The job that signs runs
   nothing from the repository but a short script calling OpenSSL, so no pull request can read the key by changing
   the code that gets built. Nobody, Ludovic included, ever needs to see it.
+  The original `horizon-rust/horizon` repository was removed from GitHub in December 2026. Its
+  builds are gone; only the pre-signing pins remain, for rollback. Game builds now come from the
+  live fork `eltanschauung/horizon`, whose public key is listed in `release-keys.txt` beside
+  Horizon's and Morizen's. Its `snapshot-<date>-<commit>` releases carry `SHA256SUMS.v2.sig`, signed
+  for that exact tag (the older `SHA256SUMS.sig` names the `snapshot` channel), and a download is
+  installed only when it matches that tag's signature.
 - **The release machinery needs Ludovic.** The workflows, the release and signing tools, the update-checking code
   and the installers are listed in `.github/CODEOWNERS`. Once main's protection requires code owners' reviews, a
   change to any of them waits for Ludovic's approval. Everything else still merges as soon as its checks pass.

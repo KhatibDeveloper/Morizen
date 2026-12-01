@@ -9,13 +9,16 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
-/// The upstream engine repository: where the game builds come from. Its releases use the same
-/// asset names and signing key as this fork always accepted, and its pre-signing release pins are
-/// in `crates/horizon-release-sign/legacy-releases.txt`.
+/// The upstream engine repository whose releases Morizen installs, and whose pre-signing release
+/// pins are in `crates/horizon-release-sign/legacy-releases.txt`.
+///
+/// `horizon-rust/horizon` was removed from GitHub in late 2026 (every API call answers 404), so the
+/// legacy pins are all that is kept of it: no build is fetched from there any more.
 pub const REPO: &str = "horizon-rust/horizon";
-/// The game builds players install: upstream Horizon's own signed releases. This fork no longer
-/// publishes game builds of its own; the launcher only chooses and installs them.
-pub const GAME_REPO: &str = "horizon-rust/horizon";
+/// The game builds players install: the live Horizon fork (`eltanschauung/horizon`), which publishes
+/// the same asset names and signs with its own key (listed in `release-keys.txt`). Its builds are
+/// `snapshot-<date>-<commit>` pre-releases, the successor of the old `nightly` channel.
+pub const GAME_REPO: &str = "eltanschauung/horizon";
 /// This fork's repository: the launcher players download, and the only source of launcher
 /// self-updates. It never offers an upstream launcher instead.
 pub const LAUNCHER_REPO: &str = "its-Kobi/Morizen";
@@ -49,9 +52,9 @@ pub struct Release {
     /// Listed and installed by hand, never as an update: a GitHub pre-release of the old Alpha
     /// channel (v0.2.1 on), or a Nightly older than the current one.
     pub prerelease: bool,
-    /// A Nightly's GitHub tag (`nightly`, or `nightly-<date>` for the last week's): its files and
-    /// signature are there, while `tag` is the version it installs as (`nightly-2026-10-28-0c02067`).
-    /// None for a release.
+    /// A Nightly's or Snapshot's GitHub tag (`nightly`, `nightly-<date>` for the last week's, or
+    /// `snapshot-<date>-<commit>`): its files and signature are there, while `tag` is the version it
+    /// installs as (`nightly-2026-10-28-0c02067`). None for a release.
     pub nightly: Option<String>,
 }
 
@@ -226,8 +229,8 @@ pub enum ReleaseOrder {
     /// Numbers without trailing zeros, so 1.2 and 1.2.0 are equal.
     Before02(Vec<u64>),
     Semver([u64; 3], Prerelease),
-    /// A Nightly (`nightly-<date>-<commit>`), by its date: newer than every release, since the
-    /// Nightly is the only build Morizen ships.
+    /// A Nightly or Snapshot (`nightly-<date>-<commit>`, `snapshot-<date>-<commit>`), by its date:
+    /// newer than every release, since it is the only build Morizen ships.
     Nightly(String),
 }
 
@@ -391,11 +394,14 @@ pub fn releases() -> Result<Vec<Release>, String> {
     Ok(game_releases(&release_list()?))
 }
 
-/// The game's builds in `list`, newest first. A Nightly is listed under the version it installs as
-/// ([`crate::nightly::version_of`]); only the current one (`nightly`) is an update.
+/// The game's builds in `list`, newest first. A Nightly or Snapshot is listed under the version it
+/// installs as ([`crate::nightly::version_of`] for a Nightly; a Snapshot under its own tag); only the
+/// newest one of the channel is an update.
 pub(crate) fn game_releases(list: &serde_json::Value) -> Vec<Release> {
     let mut out = parse_releases(list, ASSET, |tag| {
-        is_game_tag(tag) || horizon_release_sign::is_nightly(tag)
+        is_game_tag(tag)
+            || horizon_release_sign::is_nightly(tag)
+            || horizon_release_sign::is_snapshot(tag)
     });
     for r in &mut out {
         if horizon_release_sign::is_nightly(&r.tag) {
@@ -403,10 +409,21 @@ pub(crate) fn game_releases(list: &serde_json::Value) -> Vec<Release> {
             let tag = std::mem::replace(&mut r.tag, version);
             r.prerelease = tag != horizon_release_sign::NIGHTLY;
             r.nightly = Some(tag);
+        } else if horizon_release_sign::is_snapshot(&r.tag) {
+            // Published under the tag it installs as (`snapshot-<date>-<commit>`), and signed for it.
+            r.nightly = Some(r.tag.clone());
         }
     }
     // Two Nightlies of one day: the current one first (the dated one is the day's earlier build).
     out.sort_by(|a, b| compare_versions(&b.tag, &a.tag).then(a.prerelease.cmp(&b.prerelease)));
+    // The newest Snapshot is the build launchers follow, as the current Nightly was: the older ones
+    // stay listed and installable by hand.
+    if let Some(newest) = out
+        .iter_mut()
+        .find(|r| horizon_release_sign::is_snapshot(&r.tag))
+    {
+        newest.prerelease = false;
+    }
     out
 }
 
@@ -727,6 +744,16 @@ fn unpack(archive: &Path, url: &str, to: &Path) -> Result<(), String> {
 pub fn install(release: &Release, progress: impl Fn(f32)) -> Result<(), String> {
     let tag = release.tag.as_str();
     let sha256 = match &release.nightly {
+        // A Snapshot is signed for its own tag in SHA256SUMS.v2.sig.
+        Some(published) if horizon_release_sign::is_snapshot(published) => {
+            crate::signed::snapshot_digest_in(
+                GAME_REPO,
+                published,
+                ASSET.unwrap_or_default(),
+                &horizon_release_sign::trusted_keys(),
+                fetch_small,
+            )?
+        }
         // Signed for the Nightly channel, served under its own GitHub tag.
         Some(published) => crate::signed::nightly_digest_in(
             GAME_REPO,
@@ -3554,11 +3581,13 @@ mod tests {
         assert_eq!(launcher, ["launcher-v9.0.0"]);
     }
 
-    /// Game builds come only from upstream Horizon; launcher updates stay in this fork.
+    /// Game builds come from the live Horizon fork; launcher updates stay in this fork. The old
+    /// upstream repository is gone from GitHub (404), kept only for the legacy release pins.
     #[test]
-    fn upstream_publishes_games_and_morizen_publishes_the_launcher() {
-        assert_eq!(GAME_REPO, "horizon-rust/horizon");
-        assert_eq!(GAME_REPO, REPO);
+    fn the_live_fork_publishes_games_and_morizen_publishes_the_launcher() {
+        assert_eq!(GAME_REPO, "eltanschauung/horizon");
+        assert_ne!(GAME_REPO, REPO);
+        assert_eq!(REPO, "horizon-rust/horizon");
         assert_eq!(LAUNCHER_REPO, "its-Kobi/Morizen");
         assert_ne!(GAME_REPO, LAUNCHER_REPO);
         let list = serde_json::json!([
@@ -4093,6 +4122,63 @@ mod tests {
         assert!(compare_versions("nightly-2026-10-27-7954902", "v0.2.95").is_gt());
         assert!(
             compare_versions("nightly-2026-10-28-9b772b2", "nightly-2026-10-27-7954902").is_gt()
+        );
+    }
+
+    /// The live fork publishes `snapshot-<date>-<commit>` pre-releases: the newest is the build every
+    /// launcher follows (like the old `nightly`), the older ones are listed and installed by hand.
+    #[test]
+    fn every_launcher_updates_to_the_newest_snapshot() {
+        let asset = ASSET.unwrap_or("horizon-linux-x86_64.tar.gz");
+        let build = |url: &str| {
+            serde_json::json!([{"name": asset, "browser_download_url": url, "size": 1}])
+        };
+        let list = serde_json::json!([
+            {"tag_name": "snapshot-2026-11-29-1db5e59", "name": "Snapshot 2026-11-29 · 1db5e59",
+             "prerelease": true, "published_at": "2026-11-29T20:00:00Z", "assets": build("n")},
+            {"tag_name": "snapshot-2026-11-22-aaaaaaa", "name": "Snapshot 2026-11-22 · aaaaaaa",
+             "prerelease": true, "published_at": "2026-11-22T20:00:00Z", "assets": build("o")},
+            {"tag_name": "sync-e7454843484d8783f109", "prerelease": true, "assets": build("s")},
+            {"tag_name": "v0.3.5", "assets": build("r")},
+        ]);
+        let releases = game_releases(&list);
+        let listed: Vec<_> = releases
+            .iter()
+            .map(|r| (r.tag.as_str(), r.nightly.as_deref(), r.prerelease))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                (
+                    "snapshot-2026-11-29-1db5e59",
+                    Some("snapshot-2026-11-29-1db5e59"),
+                    false
+                ),
+                (
+                    "snapshot-2026-11-22-aaaaaaa",
+                    Some("snapshot-2026-11-22-aaaaaaa"),
+                    true
+                ),
+                ("v0.3.5", None, false),
+            ]
+        );
+        let offered = |installed: &[&str]| {
+            let installed: Vec<String> = installed.iter().map(|t| t.to_string()).collect();
+            horizon_update(&installable_updates(&releases), &installed).map(|r| r.tag)
+        };
+        let current = Some("snapshot-2026-11-29-1db5e59".to_string());
+        assert_eq!(offered(&[]), current);
+        assert_eq!(offered(&["v0.3.5"]), current);
+        assert_eq!(offered(&["snapshot-2026-11-22-aaaaaaa"]), current);
+        assert_eq!(offered(&["snapshot-2026-11-29-1db5e59"]), None);
+        // Snapshots come after every release, and the newer one after the older.
+        assert!(compare_versions("snapshot-2026-11-29-1db5e59", "v0.3.5").is_gt());
+        assert!(
+            compare_versions(
+                "snapshot-2026-11-29-1db5e59",
+                "snapshot-2026-11-22-aaaaaaa"
+            )
+            .is_gt()
         );
     }
 

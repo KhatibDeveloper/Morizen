@@ -20,6 +20,8 @@ use ring::signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey};
 pub const SUMS: &str = "SHA256SUMS";
 /// Its signatures' asset name.
 pub const SIGNATURE: &str = "SHA256SUMS.sig";
+/// A Snapshot's second signature, over the release's own tag (SHA256SUMS.sig names the channel).
+pub const SIGNATURE_V2: &str = "SHA256SUMS.v2.sig";
 
 const KEYS: &str = include_str!("../release-keys.txt");
 const LEGACY: &str = include_str!("../legacy-releases.txt");
@@ -124,6 +126,12 @@ pub fn is_nightly(tag: &str) -> bool {
     tag == NIGHTLY || tag.starts_with("nightly-")
 }
 
+/// Whether `tag` is a Snapshot's (`snapshot-<date>-<commit>`): the build upstream publishes now,
+/// signed for its own tag in [`SIGNATURE_V2`] (its `SHA256SUMS.sig` names the `snapshot` channel).
+pub fn is_snapshot(tag: &str) -> bool {
+    tag.starts_with("snapshot-")
+}
+
 /// The version a nightly installs as, from its release title ("Nightly 2026-10-28 · 0c02067"):
 /// `nightly-2026-10-28-0c02067`. `published` (GitHub's `published_at`) dates a title without one.
 /// The launcher and `horizon-server` name it the same way, and native mods read the commit back.
@@ -191,6 +199,21 @@ pub fn nightly_digest(
     keys: &[PublicKey],
 ) -> Result<String, String> {
     digest_in(NIGHTLY, "The Nightly build", asset, sums, signature, keys)
+}
+
+/// The signed SHA-256 of `asset` in Snapshot `tag` (`snapshot-2026-11-29-1db5e59`): its checksums
+/// are signed for that tag in [`SIGNATURE_V2`], so a list signed for another build is refused.
+pub fn snapshot_digest(
+    tag: &str,
+    asset: &str,
+    sums: Option<&[u8]>,
+    signature: Option<&str>,
+    keys: &[PublicKey],
+) -> Result<String, String> {
+    if !is_snapshot(tag) {
+        return Err(format!("{tag} is not a Snapshot build."));
+    }
+    digest_in(tag, "The Snapshot build", asset, sums, signature, keys)
 }
 
 /// `asset`'s SHA-256 in `sums`, once one of `keys` is found to have signed them for `signed_for`;
@@ -426,6 +449,56 @@ mod tests {
         assert!(nightly_digest(asset, Some(sums.as_bytes()), Some(&signature), &keys).is_err());
         assert!(nightly_digest(asset, Some(sums.as_bytes()), None, &keys).is_err());
         assert!(is_nightly("nightly-2026-10-27") && !is_nightly("v0.2.81"));
+    }
+
+    /// A Snapshot is signed for its own tag in SHA256SUMS.v2.sig: a list signed for another build,
+    /// or for the old `snapshot` channel, is refused.
+    #[test]
+    fn a_snapshot_is_signed_for_its_own_tag() {
+        let tag = "snapshot-2026-11-29-1db5e59";
+        let asset = "horizon-windows-x64.zip";
+        let (key, sums, signature) = signed(tag);
+        let keys = [key.public()];
+        assert_eq!(
+            snapshot_digest(tag, asset, Some(sums.as_bytes()), Some(&signature), &keys),
+            Ok(sha256_hex(b"windows"))
+        );
+        // The channel signature (`snapshot`) is not the release's tag.
+        let (channel, sums, signature) = signed("snapshot");
+        assert!(
+            snapshot_digest(
+                tag,
+                asset,
+                Some(sums.as_bytes()),
+                Some(&signature),
+                &[channel.public()]
+            )
+            .is_err()
+        );
+        // Another Snapshot's signed list, and a release tag.
+        let (other, sums, signature) = signed("snapshot-2026-11-22-aaaaaaa");
+        assert!(
+            snapshot_digest(
+                tag,
+                asset,
+                Some(sums.as_bytes()),
+                Some(&signature),
+                &[other.public()]
+            )
+            .is_err()
+        );
+        let (key, sums, signature) = signed(tag);
+        assert!(
+            snapshot_digest(
+                "v0.3.5",
+                asset,
+                Some(sums.as_bytes()),
+                Some(&signature),
+                &[key.public()]
+            )
+            .is_err()
+        );
+        assert!(is_snapshot(tag) && !is_snapshot("nightly-2026-11-29-1db5e59"));
     }
 
     #[test]
