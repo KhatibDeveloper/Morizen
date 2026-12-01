@@ -301,6 +301,8 @@ impl Game<'_> {
                 &Self::options_path().with_file_name(horizon_client::graphics::HDR_MARKER),
             );
         }
+        // The setting above is the ceiling now: let the controller start from it again.
+        self.dynamic_resolution.reset();
         // Window.updateFullscreenIfChanged: only a changed option asks the
         // window to change, so applying settings never undoes a fullscreen
         // the compositor set up.

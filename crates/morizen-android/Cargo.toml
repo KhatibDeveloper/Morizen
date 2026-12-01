@@ -18,6 +18,7 @@ java-mods = []
 
 [dependencies]
 horizon-client = { path = "../horizon-client", default-features = false, features = ["android-game", "touch-controls"] }
+horizon-mods = { path = "../horizon-mods", default-features = false }
 horizon-prepare = { path = "../horizon-prepare" }
 horizon-protocol = { path = "../horizon-protocol" }
 horizon-theme = { path = "../horizon-theme" }
@@ -72,9 +73,11 @@ name = "android.permission.REQUEST_INSTALL_PACKAGES"
 name = "android.hardware.touchscreen"
 required = true
 
+# Vulkan is tried first where a driver has it, and OpenGL ES is the fallback: a phone without
+# Vulkan installs the app and runs on GLES rather than being told it can't.
 [[package.metadata.android.uses_feature]]
 name = "android.hardware.vulkan.level"
-required = true
+required = false
 version = 1
 
 [package.metadata.android.application]

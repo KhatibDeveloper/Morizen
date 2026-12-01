@@ -59,6 +59,7 @@ pub mod debug_overlay;
 pub mod dialog;
 pub mod dialog_screen;
 pub mod discord_presence;
+pub mod dynamic_resolution;
 pub mod end_crystal;
 pub mod entities;
 pub mod entity_culling;

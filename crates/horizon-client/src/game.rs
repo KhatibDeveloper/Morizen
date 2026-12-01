@@ -53,6 +53,7 @@ mod dispense_fixture;
 mod dispenser;
 mod dragon;
 mod dynamic_lights;
+mod dynamic_resolution;
 mod enchant_effects;
 mod end;
 mod entity_culling;
@@ -1939,6 +1940,9 @@ struct Game<'a> {
     pending_bench: Option<(Instant, std::sync::mpsc::Sender<String>)>,
     /// Recent frame times for the performance overlay.
     frame_graph: horizon_client::perf_overlay::FrameGraph,
+    /// Keeps frames near the display's rate by moving the resolution under the player's setting
+    /// (`game/dynamic_resolution.rs`).
+    dynamic_resolution: horizon_client::dynamic_resolution::DynamicResolution,
     /// Horizon's extras (minimap, auto-reconnect; mods' counters): `game/extras.rs`.
     extras: extras::ExtrasState,
     /// Horizon mods (`game/mods.rs`), none running unless turned on.
@@ -14055,6 +14059,9 @@ impl ApplicationHandler for Game<'_> {
                         self.frame_stats.record_gpu(&r.gpu_times);
                         r.gpu_times.clear();
                     }
+                    if rendered {
+                        self.tick_dynamic_resolution(elapsed);
+                    }
                     self.limit_frame();
                     self.pause = self.pauses_game();
                     if let Some(server) = &self.integrated {
@@ -14599,6 +14606,7 @@ impl<'a> Game<'a> {
             pack_shadow_casters: (false, false),
             pending_uploads: Vec::new(),
             frame_graph: Default::default(),
+            dynamic_resolution: Default::default(),
             extras: Default::default(),
             mods: Default::default(),
             recipe_tables: Default::default(),

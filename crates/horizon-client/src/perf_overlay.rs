@@ -1,18 +1,26 @@
 //! The performance overlay (Horizon's Overlay setting): frames per second,
-//! frame, CPU and GPU times, and a graph of recent frame times.
+//! frame, CPU and GPU times, the memory in use, and a graph of recent frame
+//! times.
 use crate::{
     graphics::Overlay,
     hud::{HudAtlas, HudBatch, rgba},
     text::Text,
 };
-use std::collections::VecDeque;
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
 
 const HISTORY: usize = 160;
+/// How often the overlay re-reads the process's memory, so the line costs little.
+const MEMORY_EVERY: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 pub struct FrameGraph {
     /// Frame, CPU and GPU milliseconds of recent frames, oldest first.
     frames: VecDeque<(f32, f32, f32)>,
+    /// The process's resident memory in bytes and when it was read last.
+    memory: Option<(Instant, u64)>,
 }
 impl FrameGraph {
     pub fn record(&mut self, frame_ms: f32, cpu_ms: f32, gpu_ms: Option<f32>) {
@@ -21,6 +29,14 @@ impl FrameGraph {
             self.frames.pop_front();
         }
         self.frames.push_back((frame_ms, cpu_ms, gpu));
+        let now = Instant::now();
+        if self
+            .memory
+            .is_none_or(|(read, _)| now.duration_since(read) >= MEMORY_EVERY)
+            && let Some(bytes) = resident_bytes()
+        {
+            self.memory = Some((now, bytes));
+        }
     }
     pub fn draw(&self, mode: Overlay, batch: &mut HudBatch, atlas: &HudAtlas) {
         if mode == Overlay::Off || self.frames.is_empty() {
@@ -30,11 +46,14 @@ impl FrameGraph {
         let avg = |f: fn(&(f32, f32, f32)) -> f32| self.frames.iter().map(f).sum::<f32>() / n;
         let (frame, cpu, gpu) = (avg(|f| f.0), avg(|f| f.1), avg(|f| f.2));
         let worst = self.frames.iter().map(|f| f.0).fold(0.0f32, f32::max);
-        let lines = [
+        let mut lines = vec![
             format!("{:.0} fps", 1000.0 / frame.max(0.001)),
             format!("frame {frame:.1} ms  max {worst:.1}"),
             format!("cpu {cpu:.1}  gpu {gpu:.1} ms"),
         ];
+        if let Some((_, bytes)) = self.memory {
+            lines.push(format!("ram {} MB", bytes / (1 << 20)));
+        }
         let width = 120.0f32.max(
             lines
                 .iter()
@@ -106,5 +125,42 @@ impl FrameGraph {
                 rgba(255, 255, 255, 90),
             );
         }
+    }
+}
+
+/// This process's resident memory in bytes, where the system reports it: Linux and Android keep
+/// `VmRSS` in `/proc/self/status`, which is what a phone's "memory in use" means (its APK, the
+/// assets it maps and the heap). Other systems have no portable way to ask, so the overlay leaves
+/// the line out there rather than guess.
+pub fn resident_bytes() -> Option<u64> {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        let kb = status
+            .lines()
+            .find_map(|line| line.strip_prefix("VmRSS:"))?
+            .trim()
+            .strip_suffix("kB")?
+            .trim()
+            .parse::<u64>()
+            .ok()?;
+        Some(kb * 1024)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The overlay's memory line reads the kernel's own figure, so it matches `ps` (a test can
+    /// only check that the parse path runs, on the systems that have it).
+    #[test]
+    fn resident_memory_is_read_or_absent() {
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        assert!(resident_bytes().is_some_and(|b| b > 0));
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        assert!(resident_bytes().is_none());
     }
 }

@@ -203,6 +203,12 @@ pub enum Pacing {
     Precise,
 }
 
+/// The lowest world-resolution scale, as a percentage. A phone may go to a quarter of its
+/// resolution, which is what keeps a weak GPU (or a hot one) playable; a desktop stops at half.
+pub const fn min_resolution_scale() -> u32 {
+    if cfg!(target_os = "android") { 25 } else { 50 }
+}
+
 /// The performance overlay drawn over the HUD.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Overlay {
@@ -369,8 +375,12 @@ pub struct Graphics {
     /// Chunk worker threads; 0 uses every core but one. Applies at the next start.
     pub workers: u32,
     pub overlay: Overlay,
-    /// World resolution as a percentage of the window's (50..=200).
+    /// World resolution as a percentage of the window's
+    /// (`min_resolution_scale`..=200); with `dynamic_resolution` it is the ceiling.
     pub resolution_scale: u32,
+    /// Dynamic resolution: lower the world resolution while frames run long and raise it
+    /// again when they don't, between `min_resolution_scale` and `resolution_scale`.
+    pub dynamic_resolution: bool,
     /// FXAA over the world.
     pub fxaa: bool,
     /// TAA over the world (FXAA is off while it is on).
@@ -422,6 +432,7 @@ impl Default for Graphics {
             workers: 0,
             overlay: Overlay::Off,
             resolution_scale: 100,
+            dynamic_resolution: false,
             fxaa: false,
             taa: false,
             upscaling: Upscaling::Native,
@@ -440,6 +451,23 @@ impl Default for Graphics {
         {
             graphics.resolution_scale = 75;
             graphics.entity_culling = true;
+            graphics.cave_culling = true;
+            // Bound the work a frame does: without a cap, a burst of ready sections uploads all
+            // at once and the frame that follows takes the cost. Phones have slower upload paths
+            // than a desktop, so chunks arrive a few per frame with a byte budget as well.
+            graphics.chunk_updates = 6;
+            graphics.upload_budget_kib = 4096;
+            // Lower the resolution on its own when frames run long (dynamic resolution), and
+            // show the numbers by default so a player can see what the settings do.
+            graphics.dynamic_resolution = true;
+            graphics.overlay = Overlay::Fps;
+        }
+        // 32-bit phones are old or cheap, and their Vulkan drivers are the ones that break:
+        // OpenGL ES (wgpu's GL backend) is the safe first choice there, as Horizon's Android
+        // port does. 64-bit builds keep Auto (Vulkan first, then GL).
+        #[cfg(all(target_os = "android", target_pointer_width = "32"))]
+        {
+            graphics.api = GraphicsApi::OpenGl;
         }
         graphics
     }
@@ -495,7 +523,11 @@ impl Graphics {
                     }
                 }
                 "workers" => g.workers = number(g.workers).min(64),
-                "resolutionScale" => g.resolution_scale = number(g.resolution_scale).clamp(50, 200),
+                "resolutionScale" => {
+                    g.resolution_scale =
+                        number(g.resolution_scale).clamp(min_resolution_scale(), 200)
+                }
+                "dynamicResolution" => g.dynamic_resolution = flag(g.dynamic_resolution),
                 "fxaa" => g.fxaa = flag(g.fxaa),
                 "taa" => g.taa = flag(g.taa),
                 "upscaling" => g.upscaling = Upscaling::parse(value),
@@ -533,7 +565,7 @@ impl Graphics {
     }
     pub fn serialize(&self) -> String {
         format!(
-            "preset:{}\nlodDistance:{}\nfarDetail:{}\ncaveCulling:{}\nentityCulling:{}\nchunkUpdates:{}\nuploadBudgetKiB:{}\nsky:{}\nfog:{}\nweather:{}\nanimatedTextures:{}\npresentMode:{}\nframePacing:{}\nworkers:{}\noverlay:{}\nresolutionScale:{}\nfxaa:{}\ntaa:{}\nupscaling:{}\nhdr:{}\nhdrPaperWhite:{}\nhdrPeak:{}\nhdrBlackLevel:{}\nhdrUiBrightness:{}\nbatteryMode:{}\ngraphicsApi:{}\npickedShaderPack:{}\n",
+            "preset:{}\nlodDistance:{}\nfarDetail:{}\ncaveCulling:{}\nentityCulling:{}\nchunkUpdates:{}\nuploadBudgetKiB:{}\nsky:{}\nfog:{}\nweather:{}\nanimatedTextures:{}\npresentMode:{}\nframePacing:{}\nworkers:{}\noverlay:{}\nresolutionScale:{}\ndynamicResolution:{}\nfxaa:{}\ntaa:{}\nupscaling:{}\nhdr:{}\nhdrPaperWhite:{}\nhdrPeak:{}\nhdrBlackLevel:{}\nhdrUiBrightness:{}\nbatteryMode:{}\ngraphicsApi:{}\npickedShaderPack:{}\n",
             self.preset.name(),
             self.lod_distance,
             self.far_detail.name(),
@@ -557,6 +589,7 @@ impl Graphics {
                 Overlay::Graph => "graph",
             },
             self.resolution_scale,
+            bool_text(self.dynamic_resolution),
             bool_text(self.fxaa),
             bool_text(self.taa),
             self.upscaling.name(),
@@ -692,6 +725,7 @@ mod tests {
             workers: 6,
             overlay: Overlay::Graph,
             resolution_scale: 75,
+            dynamic_resolution: true,
             fxaa: true,
             taa: true,
             upscaling: Upscaling::Balanced,

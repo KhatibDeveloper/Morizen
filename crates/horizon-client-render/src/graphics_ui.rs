@@ -37,6 +37,7 @@ pub enum H {
     Workers,
     Overlay,
     ResolutionScale,
+    DynamicResolution,
     Antialiasing,
     Upscaling,
     Hdr,
@@ -254,6 +255,11 @@ pub fn rows(level: Level) -> Vec<Row> {
                 "World pixels per screen pixel. Below 100% is faster on the GPU.",
             ),
             h(
+                H::DynamicResolution,
+                None,
+                "Lowers the world resolution while frames run long, and raises it back after.",
+            ),
+            h(
                 H::Antialiasing,
                 Medium,
                 "Smooths jagged edges. FXAA: softer. TAA: smoothest, moving things may trail.",
@@ -374,7 +380,10 @@ impl H {
                 Some(i as f32 / (UPLOAD_STEPS.len() - 1) as f32)
             }
             H::Workers => Some(g.workers as f32 / max_workers() as f32),
-            H::ResolutionScale => Some((g.resolution_scale as f32 - 50.0) / 150.0),
+            H::ResolutionScale => {
+                let min = crate::graphics::min_resolution_scale() as f32;
+                Some((g.resolution_scale as f32 - min) / (200.0 - min))
+            }
             // Auto, then 80..480 by 10.
             H::HdrPaperWhite => Some(match g.hdr_paper_white {
                 0 => 0.0,
@@ -427,6 +436,7 @@ impl H {
                 n => labelled("Worker Threads", n),
             },
             H::ResolutionScale => labelled("Resolution Scale", format!("{}%", g.resolution_scale)),
+            H::DynamicResolution => labelled("Dynamic Resolution", on_off(g.dynamic_resolution)),
             H::Antialiasing => labelled(
                 "Anti-aliasing",
                 match (g.fxaa, g.taa) {
@@ -475,7 +485,10 @@ impl H {
                     UPLOAD_STEPS[(v * (UPLOAD_STEPS.len() - 1) as f32).round() as usize]
             }
             H::Workers => g.workers = (v * max_workers() as f32).round() as u32,
-            H::ResolutionScale => g.resolution_scale = (50.0 + (v * 30.0).round() * 5.0) as u32,
+            H::ResolutionScale => {
+                let min = crate::graphics::min_resolution_scale() as f32;
+                g.resolution_scale = (min + (v * (200.0 - min) / 5.0).round() * 5.0) as u32;
+            }
             H::HdrPaperWhite => {
                 g.hdr_paper_white = match (v * 41.0).round() as u32 {
                     0 => 0,
@@ -538,6 +551,7 @@ impl H {
             }
             H::Hdr => g.hdr = !g.hdr,
             H::BatteryMode => g.battery = !g.battery,
+            H::DynamicResolution => g.dynamic_resolution = !g.dynamic_resolution,
             H::GraphicsApi => g.api = step(GraphicsApi::choices(), g.api, back),
             H::Pacing => {
                 g.pacing = match g.pacing {
@@ -596,6 +610,7 @@ impl Item {
             Item::Horizon(H::AnimatedTextures) => g.animated_textures,
             Item::Horizon(H::Hdr) => g.hdr,
             Item::Horizon(H::BatteryMode) => g.battery,
+            Item::Horizon(H::DynamicResolution) => g.dynamic_resolution,
             Item::Vanilla(Opt::ViewBobbing) => s.view_bobbing,
             Item::Vanilla(Opt::Vsync) => s.vsync,
             Item::Vanilla(Opt::Fullscreen) => s.fullscreen,
@@ -655,6 +670,7 @@ impl Item {
                     | H::PresentMode
                     | H::Workers
                     | H::BatteryMode
+                    | H::DynamicResolution
                     | H::GraphicsApi
             ) | Item::Vanilla(
                 Opt::GuiScale

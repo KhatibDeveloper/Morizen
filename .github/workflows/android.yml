@@ -1,7 +1,7 @@
 name: Android foundation
 
-# Builds the native APK as the mobile port is developed. It is deliberately an Actions artifact,
-# not a release asset, until resource preparation and the mobile launcher screen are complete.
+# Builds the release APKs (arm64 and armv7) and attaches them to the numbered release
+# (`v<version>`), which the launcher workflow publishes with the launcher archives.
 #
 # The app ships no Mojang file. A phone cannot run the Java exporters that write the Rust
 # edition's tables, so the `tables` job prepares them on the runner (from jars it downloads
@@ -110,20 +110,22 @@ jobs:
           key: morizen-android-debug-keystore-v1
       # The same app for the two phone ABIs: arm64 (all recent phones) and armv7 (older 32-bit
       # ones). cargo-apk writes one APK per run, so each is copied aside before the next build.
+      # Release, not debug: an unoptimized debug build of the renderer is several times slower on
+      # a phone, which was the biggest single cost in the first mobile builds.
       - name: Build the arm64 APK
         run: |
           set -euo pipefail
-          cargo apk build --manifest-path crates/morizen-android/Cargo.toml \
+          cargo apk build --release --manifest-path crates/morizen-android/Cargo.toml \
             --target aarch64-linux-android
           mkdir -p dist
-          cp target/debug/apk/morizen-android.apk dist/morizen-android-arm64.apk
+          cp target/release/apk/morizen-android.apk dist/morizen-android-arm64.apk
       - name: Build the armv7 APK
         run: |
           set -euo pipefail
-          cargo apk build --manifest-path crates/morizen-android/Cargo.toml \
+          cargo apk build --release --manifest-path crates/morizen-android/Cargo.toml \
             --target armv7-linux-androideabi
           mkdir -p dist
-          cp target/debug/apk/morizen-android.apk dist/morizen-android-armv7.apk
+          cp target/release/apk/morizen-android.apk dist/morizen-android-armv7.apk
       - uses: actions/upload-artifact@v4
         with:
           name: morizen-android-arm64-foundation

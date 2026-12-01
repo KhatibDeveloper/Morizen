@@ -9,6 +9,7 @@ pub mod font8x8;
 pub mod gfx2d;
 pub mod install;
 pub mod manifest;
+pub mod mods;
 pub mod sandbox;
 pub mod shell;
 pub mod tables;

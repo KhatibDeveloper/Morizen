@@ -8,7 +8,7 @@
 
 use crate::gfx2d::{Gfx, Painter, Rect};
 use crate::manifest::{self, Phase, Progress};
-use crate::{install, update};
+use crate::{install, mods, update};
 use horizon_client::touch::{Action, Layout};
 use horizon_theme::BLOCKS_DARK as BLOCKS;
 use std::collections::HashSet;
@@ -58,6 +58,10 @@ const fn rgb(hex: u32, alpha: f32) -> [f32; 4] {
 
 const VERSION: &str = "26.3";
 
+/// Rows one page of the Mods and Import screens lists; the rest is paged, since the screens do
+/// not scroll.
+const ROWS_PER_PAGE: usize = 8;
+
 #[derive(Clone, Debug)]
 struct Paths {
     /// Saves, options.txt and the touch layout: the game's working directory.
@@ -84,6 +88,8 @@ const MANIFEST: &str = "horizon-resources.json";
 enum Page {
     Home,
     Controls,
+    Mods,
+    Import,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,6 +99,22 @@ enum Act {
     Play,
     Search,
     Controls,
+    Mods,
+    /// Turn installed mod `n` on or off.
+    ToggleMod(usize),
+    /// Open the file browser to import a mod.
+    AddMod,
+    /// Zip the mods folder into this app's external files folder.
+    ExportMods,
+    /// Open entry `n` of the import browser: a folder, a `.hmod` or a zip of them.
+    Open(usize),
+    Up,
+    /// Back to the folder the browser opened at.
+    BrowseStart,
+    /// The phone's shared Download folder.
+    Downloads,
+    PrevPage,
+    NextPage,
     Back,
     Name,
     SizeDown,
@@ -137,6 +159,76 @@ enum Field {
     Key,
 }
 
+/// The import browser: the folder it is showing, what it can open, and which page of that list.
+struct Browse {
+    dir: PathBuf,
+    entries: Vec<BrowseEntry>,
+    page: usize,
+}
+
+#[derive(Clone, Debug)]
+struct BrowseEntry {
+    path: PathBuf,
+    name: String,
+    /// A folder to open; otherwise a `.hmod` or a zip of them to import.
+    folder: bool,
+}
+
+impl Browse {
+    /// Reads `dir`: its subfolders, then its `.hmod` and `.zip` files, by name. The browser has
+    /// no way to ask Android for a folder (a `NativeActivity` has no file picker), so it walks
+    /// the folders the app may read and says so when one is refused.
+    fn read(dir: &Path) -> Result<Self, String> {
+        let read = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let mut folders = Vec::new();
+        let mut files = Vec::new();
+        for entry in read.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') {
+                continue;
+            }
+            if path.is_dir() {
+                folders.push(BrowseEntry {
+                    path,
+                    name,
+                    folder: true,
+                });
+            } else {
+                let extension = path
+                    .extension()
+                    .map(|e| e.to_string_lossy().to_ascii_lowercase())
+                    .unwrap_or_default();
+                if matches!(extension.as_str(), "hmod" | "zip") {
+                    files.push(BrowseEntry {
+                        path,
+                        name,
+                        folder: false,
+                    });
+                }
+            }
+        }
+        let by_name = |a: &BrowseEntry, b: &BrowseEntry| {
+            a.name
+                .to_ascii_lowercase()
+                .cmp(&b.name.to_ascii_lowercase())
+        };
+        folders.sort_by(by_name);
+        files.sort_by(by_name);
+        folders.extend(files);
+        Ok(Self {
+            dir: dir.to_path_buf(),
+            entries: folders,
+            page: 0,
+        })
+    }
+
+    /// Entries per page the rows leave room for.
+    fn pages(&self, per_page: usize) -> usize {
+        self.entries.len().div_ceil(per_page.max(1)).max(1)
+    }
+}
+
 pub struct Shell {
     window: Option<Arc<Window>>,
     gfx: Option<Gfx>,
@@ -166,6 +258,11 @@ pub struct Shell {
     update_check: Option<Receiver<Result<Option<update::Release>, String>>>,
     /// Whether the startup check has already started.
     checked_update: bool,
+    /// The mods drawn on the Mods page, and which page of them.
+    mods: Vec<mods::Row>,
+    mods_page: usize,
+    /// The import browser, while it is open.
+    browse: Option<Browse>,
 }
 
 impl Shell {
@@ -200,6 +297,9 @@ impl Shell {
             newer: None,
             update_check: None,
             checked_update: false,
+            mods: Vec::new(),
+            mods_page: 0,
+            browse: None,
         };
         shell.discover(false);
         shell
@@ -639,9 +739,131 @@ impl Shell {
                 self.page = Page::Controls;
                 self.status.clear();
             }
+            Act::Mods => {
+                self.mods = mods::scan(&self.paths.game);
+                self.mods_page = 0;
+                self.status = Self::mods_note(&self.mods);
+                self.page = Page::Mods;
+            }
+            Act::ToggleMod(i) => {
+                if let Some(row) = self.mods.get(i) {
+                    let (file, title) = (row.file.clone(), row.title.clone());
+                    match mods::toggle(&self.paths.game, &file) {
+                        Ok(on) => {
+                            self.status =
+                                format!("{title} is now {}.", if on { "on" } else { "off" })
+                        }
+                        Err(e) => self.status = e,
+                    }
+                    self.mods = mods::scan(&self.paths.game);
+                }
+            }
+            Act::AddMod => {
+                let start = self.start_folder();
+                match Browse::read(&start) {
+                    Ok(browse) => {
+                        self.browse = Some(browse);
+                        self.page = Page::Import;
+                        self.status.clear();
+                    }
+                    Err(e) => self.status = format!("Can't open {}: {e}", start.display()),
+                }
+            }
+            Act::ExportMods => {
+                let out = self.start_folder().join("morizen-mods.zip");
+                match mods::export(&self.paths.game, &out) {
+                    Ok((path, count)) => {
+                        self.status = format!("Exported {count} mod file(s) to {}", path.display())
+                    }
+                    Err(e) => self.status = e,
+                }
+            }
+            Act::Open(i) => {
+                let Some(entry) = self
+                    .browse
+                    .as_ref()
+                    .and_then(|browse| browse.entries.get(i))
+                    .cloned()
+                else {
+                    return;
+                };
+                if entry.folder {
+                    match Browse::read(&entry.path) {
+                        Ok(browse) => self.browse = Some(browse),
+                        Err(e) => self.status = format!("Can't open {}: {e}", entry.name),
+                    }
+                } else {
+                    match mods::import(&self.paths.game, &entry.path) {
+                        Ok(message) => {
+                            self.mods = mods::scan(&self.paths.game);
+                            self.browse = None;
+                            self.page = Page::Mods;
+                            self.status = message;
+                        }
+                        Err(e) => self.status = format!("{}: {e}", entry.name),
+                    }
+                }
+            }
+            Act::Up => {
+                let parent = self
+                    .browse
+                    .as_ref()
+                    .and_then(|browse| browse.dir.parent().map(Path::to_path_buf));
+                if let Some(parent) = parent {
+                    match Browse::read(&parent) {
+                        Ok(browse) => self.browse = Some(browse),
+                        Err(e) => self.status = e,
+                    }
+                }
+            }
+            Act::BrowseStart => {
+                let start = self.start_folder();
+                match Browse::read(&start) {
+                    Ok(browse) => self.browse = Some(browse),
+                    Err(e) => self.status = format!("Can't open {}: {e}", start.display()),
+                }
+            }
+            Act::Downloads => {
+                let downloads = Path::new("/storage/emulated/0/Download");
+                match Browse::read(downloads) {
+                    Ok(browse) => self.browse = Some(browse),
+                    Err(_) => {
+                        self.status = format!(
+                            "Can't read {}: allow \"All files access\" for Morizen in Android Settings, or copy the mod into this app's own folder.",
+                            downloads.display()
+                        )
+                    }
+                }
+            }
+            Act::PrevPage => {
+                if self.page == Page::Mods {
+                    self.mods_page = self.mods_page.saturating_sub(1);
+                } else if let Some(browse) = &mut self.browse {
+                    browse.page = browse.page.saturating_sub(1);
+                }
+            }
+            Act::NextPage => {
+                if self.page == Page::Mods {
+                    let last = self.mods.len().div_ceil(ROWS_PER_PAGE).saturating_sub(1);
+                    self.mods_page = (self.mods_page + 1).min(last);
+                } else if let Some(browse) = &mut self.browse {
+                    let last = browse.pages(ROWS_PER_PAGE) - 1;
+                    browse.page = (browse.page + 1).min(last);
+                }
+            }
             Act::Back => {
-                self.page = Page::Home;
-                self.save_layout();
+                if self.page == Page::Controls {
+                    self.save_layout();
+                }
+                self.page = match self.page {
+                    Page::Import => Page::Mods,
+                    _ => Page::Home,
+                };
+                if self.page == Page::Mods {
+                    self.browse = None;
+                    self.mods = mods::scan(&self.paths.game);
+                    self.status = Self::mods_note(&self.mods);
+                }
             }
             Act::Play => {
                 if Self::is_prepared(&self.paths.prepared) {
@@ -1013,11 +1235,7 @@ impl Shell {
 
         // The secondary actions, as rows of one card.
         let row = 8.5 * ui;
-        let rows = if prepared {
-            2 + usize::from(!Self::has_sounds(&self.paths.prepared))
-        } else {
-            2
-        };
+        let rows = 3 + usize::from(prepared && !Self::has_sounds(&self.paths.prepared));
         let card = Rect::new(bx, y, bw, row * rows as f32);
         painter.frame(card, PANEL, OUTLINE);
         let mut ry = y;
@@ -1038,6 +1256,15 @@ impl Shell {
             "TOUCH CONTROLS",
             "",
             tap(Act::Controls),
+            false,
+        );
+        ry += row;
+        self.paint_row(
+            painter,
+            Rect::new(bx, ry, bw, row),
+            "MODS",
+            "ADD OR TOGGLE",
+            tap(Act::Mods),
             false,
         );
         ry += row;
@@ -1171,6 +1398,8 @@ impl Shell {
         match self.page {
             Page::Home => self.paint_home(&mut painter),
             Page::Controls => self.paint_controls(&mut painter),
+            Page::Mods => self.paint_mods(&mut painter),
+            Page::Import => self.paint_import(&mut painter),
         }
         if let Some(gfx) = self.gfx.as_mut() {
             gfx.draw(&painter);
@@ -1226,6 +1455,226 @@ impl Shell {
             .as_ref()
             .map(|gfx| [gfx.width() as f32, gfx.height() as f32])
             .unwrap_or([1.0, 1.0])
+    }
+
+    /// Where the import browser and the export start: this app's external files folder, which a
+    /// USB cable can put mods into, else the game's own folder.
+    fn start_folder(&self) -> PathBuf {
+        self.paths
+            .external
+            .clone()
+            .unwrap_or_else(|| self.paths.game.clone())
+    }
+
+    /// The top bar the Home screen has: the title on the left, the version on the right.
+    fn header(&self, painter: &mut Painter, title: &str) {
+        let (w, ui) = (painter.width, painter.ui);
+        let bar = 13.0 * ui;
+        painter.rect(0.0, 0.0, w, bar, SIDE);
+        painter.rect(0.0, bar - 1.5 * ui, w, 1.5 * ui, OUTLINE);
+        let size = Painter::fitted(title, 4.2 * ui, w * 0.55);
+        painter.text(5.0 * ui, (bar - size) / 2.0, title, size, TEXT);
+        let version = format!("v{}", update::VERSION);
+        let version_size = 2.4 * ui;
+        let version_width = Painter::text_width(&version, version_size);
+        painter.text(
+            w - 5.0 * ui - version_width,
+            (bar - version_size) / 2.0,
+            &version,
+            version_size,
+            MUTED,
+        );
+    }
+
+    /// A line of buttons across the screen, evenly spaced.
+    fn button_row(&mut self, painter: &mut Painter, y: f32, h: f32, entries: &[(&str, Act)]) {
+        let (w, ui) = (painter.width, painter.ui);
+        let gap = 1.2 * ui;
+        let n = entries.len() as f32;
+        let bw = (w - 2.0 * ui - gap * (n - 1.0)) / n;
+        let mut x = ui;
+        for (label, act) in entries {
+            self.button(painter, x, y, bw, h, label, *act, true);
+            x += bw + gap;
+        }
+    }
+
+    /// What the Mods page says under its title: the mod files that can't run, if any.
+    fn mods_note(rows: &[mods::Row]) -> String {
+        let broken: Vec<&mods::Row> = rows.iter().filter(|m| m.problem.is_some()).collect();
+        match broken.len() {
+            0 => "Tap a mod to turn it on or off. Mods load the next time the game starts."
+                .to_owned(),
+            1 => format!(
+                "{} can't run: {}",
+                broken[0].title,
+                broken[0].problem.as_deref().unwrap_or_default()
+            ),
+            n => format!(
+                "{n} mod files can't run; the first is {}: {}",
+                broken[0].title,
+                broken[0].problem.as_deref().unwrap_or_default()
+            ),
+        }
+    }
+
+    fn paint_mods(&mut self, painter: &mut Painter) {
+        let (w, h, ui) = (painter.width, painter.height, painter.ui);
+        self.header(painter, "MODS");
+        // The note, wrapped to two lines.
+        let mut y = 15.5 * ui;
+        for line in Painter::wrap(&self.status, 2.3 * ui, w - 10.0 * ui)
+            .into_iter()
+            .take(2)
+        {
+            painter.text(5.0 * ui, y, &line, 2.3 * ui, MUTED);
+            y += 3.3 * ui;
+        }
+        // Two rows of buttons at the bottom leave the middle for the list.
+        let (bh, gap) = (8.0 * ui, 1.2 * ui);
+        let bottom = h - 2.0 * bh - gap - 2.0 * ui;
+        let (row, rgap) = (7.2 * ui, 1.0 * ui);
+        let top = (y + 1.2 * ui).max(19.0 * ui);
+        let visible = (((bottom - top) + rgap) / (row + rgap)).floor().max(1.0) as usize;
+        let per = visible.min(ROWS_PER_PAGE);
+        let pages = self.mods.len().div_ceil(per).max(1);
+        self.mods_page = self.mods_page.min(pages - 1);
+        let start = self.mods_page * per;
+        if self.mods.is_empty() {
+            painter.text(
+                5.0 * ui,
+                top + 2.0 * ui,
+                "No mods yet: tap ADD MOD to import a .hmod.",
+                2.4 * ui,
+                MUTED,
+            );
+        }
+        let items: Vec<(usize, String, bool, bool)> = (0..per)
+            .filter_map(|k| {
+                let i = start + k;
+                self.mods
+                    .get(i)
+                    .map(|m| (i, m.title.clone(), m.on, m.problem.is_some()))
+            })
+            .collect();
+        for (k, (index, title, on, broken)) in items.into_iter().enumerate() {
+            let area = Rect::new(5.0 * ui, top + k as f32 * (row + rgap), w - 10.0 * ui, row);
+            let note = if broken {
+                "CAN'T RUN"
+            } else if on {
+                "ON"
+            } else {
+                "OFF"
+            };
+            self.paint_row(painter, area, &title, note, Some(Act::ToggleMod(index)), on);
+        }
+        if pages > 1 {
+            let label = format!("PAGE {} OF {pages}", self.mods_page + 1);
+            painter.text_centered(w / 2.0, bottom - 3.2 * ui, &label, 2.2 * ui, MUTED);
+        }
+        self.button_row(
+            painter,
+            bottom,
+            bh,
+            &[
+                ("BACK", Act::Back),
+                ("ADD MOD", Act::AddMod),
+                ("EXPORT", Act::ExportMods),
+            ],
+        );
+        self.button_row(
+            painter,
+            bottom + bh + gap,
+            bh,
+            &[("PREV", Act::PrevPage), ("NEXT", Act::NextPage)],
+        );
+    }
+
+    fn paint_import(&mut self, painter: &mut Painter) {
+        let (w, h, ui) = (painter.width, painter.height, painter.ui);
+        self.header(painter, "ADD MOD");
+        let mut y = 15.5 * ui;
+        // Where the browser is, then what the last tap said.
+        if let Some(browse) = &self.browse {
+            let folder = browse.dir.to_string_lossy().into_owned();
+            for line in Painter::wrap(&folder, 2.2 * ui, w - 10.0 * ui)
+                .into_iter()
+                .take(2)
+            {
+                painter.text(5.0 * ui, y, &line, 2.2 * ui, TEXT);
+                y += 3.1 * ui;
+            }
+        }
+        for line in Painter::wrap(&self.status, 2.2 * ui, w - 10.0 * ui)
+            .into_iter()
+            .take(2)
+        {
+            painter.text(5.0 * ui, y, &line, 2.2 * ui, MUTED);
+            y += 3.1 * ui;
+        }
+        let (bh, gap) = (8.0 * ui, 1.2 * ui);
+        let bottom = h - 2.0 * bh - gap - 2.0 * ui;
+        let (row, rgap) = (7.2 * ui, 1.0 * ui);
+        let top = (y + 1.2 * ui).max(23.0 * ui);
+        let visible = (((bottom - top) + rgap) / (row + rgap)).floor().max(1.0) as usize;
+        let per = visible.min(ROWS_PER_PAGE);
+        let (mut entries, mut page, mut pages, mut empty) = (Vec::new(), 0, 1, false);
+        if let Some(browse) = &mut self.browse {
+            pages = browse.pages(per);
+            browse.page = browse.page.min(pages - 1);
+            page = browse.page;
+            let start = page * per;
+            empty = browse.entries.is_empty();
+            entries = browse
+                .entries
+                .iter()
+                .enumerate()
+                .skip(start)
+                .take(per)
+                .map(|(i, e)| (i, e.name.clone(), e.folder))
+                .collect();
+        }
+        if empty {
+            painter.text(
+                5.0 * ui,
+                top + 2.0 * ui,
+                "Nothing to import here. Go up, or copy a .hmod into this folder.",
+                2.3 * ui,
+                MUTED,
+            );
+        }
+        for (k, (i, name, folder)) in entries.into_iter().enumerate() {
+            let area = Rect::new(5.0 * ui, top + k as f32 * (row + rgap), w - 10.0 * ui, row);
+            let note = if folder {
+                "FOLDER"
+            } else if name.to_ascii_lowercase().ends_with(".zip") {
+                "ZIP OF MODS"
+            } else {
+                "MOD"
+            };
+            self.paint_row(painter, area, &name, note, Some(Act::Open(i)), false);
+        }
+        if pages > 1 {
+            let label = format!("PAGE {} OF {pages}", page + 1);
+            painter.text_centered(w / 2.0, bottom - 3.2 * ui, &label, 2.2 * ui, MUTED);
+        }
+        self.button_row(
+            painter,
+            bottom,
+            bh,
+            &[
+                ("BACK", Act::Back),
+                ("UP", Act::Up),
+                ("START", Act::BrowseStart),
+                ("DOWNLOADS", Act::Downloads),
+            ],
+        );
+        self.button_row(
+            painter,
+            bottom + bh + gap,
+            bh,
+            &[("PREV", Act::PrevPage), ("NEXT", Act::NextPage)],
+        );
     }
 }
 

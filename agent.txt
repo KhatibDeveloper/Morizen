@@ -135,22 +135,36 @@ Do not "restore" `GAME_REPO` to `horizon-rust/horizon`: that URL is dead. If the
 too, the durable fix is to publish our own desktop game builds from this repository's Actions
 (signed with Morizen's key) and point `GAME_REPO` at `its-Kobi/Morizen`; that has not been done.
 
-## 4c. Mobile optimization in flight (branch `mobile-optimization`)
+## 4c. Mobile optimization (branch `mobile-optimization`)
 
-Started off `main` at v1.0.5, not yet committed (as of this note):
+Started off `main` at v1.0.5:
 
-- `crates/horizon-client-render/src/graphics.rs`: Android defaults (Vulkan not required on 32-bit,
-  OpenGL fallback, resolution 75, entity/cave culling, chunk upload budget, dynamic resolution on,
+- `crates/horizon-client-render/src/graphics.rs`: Android defaults (OpenGL first on 32-bit, Vulkan
+  not required, resolution 75, entity/cave culling, chunk upload budget, dynamic resolution on,
   FPS overlay), `min_resolution_scale()` (25 on Android, 50 elsewhere), `dynamicResolution` read,
   clamped and written.
 - `graphics_ui.rs`: `DynamicResolution` switch and a resolution slider that uses the 25% Android
   floor.
-- `crates/horizon-client/src/dynamic_resolution.rs`: frame-time controller with unit tests; NOT yet
-  registered in `lib.rs` or wired into `Game`.
-- Still to do: perf overlay RAM from `/proc/self/statm`, the Android Mods page, release-mode APKs
-  in `android.yml`, `cargo apk build --release`, and the "Big Jump in Mobile Version" GitHub
-  Release. No on-device FPS/RAM numbers can be measured here; use APK/.so size and the in-game
-  overlay as proxies and say so honestly.
+- `crates/horizon-client/src/dynamic_resolution.rs`: frame-time controller (75th percentile of the
+  last second, 5% steps at most once a second, deadband between 48 and 71 fps) with unit tests,
+  registered in `lib.rs`, applied by `game/dynamic_resolution.rs` after each rendered frame and
+  reset by `apply_ui_settings`.
+- `crates/horizon-client/src/perf_overlay.rs`: the overlay gained a RAM line, read once a second
+  from `/proc/self/status` (`VmRSS`) on Linux/Android. FPS, frame/cpu/gpu times and the graph were
+  already there.
+- `crates/morizen-android/src/mods.rs`: the phone's mods work. Lists `horizon-mods/*.hmod` with the
+  game's own `ModList`, toggles a mod on/off into `horizon-mods.txt`, imports a `.hmod` (or a zip of
+  them) only after `horizon_mods::Package::read` accepts it, and exports the folder as one zip.
+  `shell.rs` gained a Mods page and an in-app file browser (Home > MODS > ADD MOD), because a
+  `NativeActivity` has no Android file picker; the browser walks folders the app can read and says
+  so when one is refused. A code mod (WebAssembly) still does not run: only content mods load.
+- `crates/morizen-android/Cargo.toml`: `android.hardware.vulkan.level` is `required = false` so a
+  GLES-only phone can install the app.
+- `.github/workflows/android.yml`: `cargo apk build --release` and `target/release/apk/...`, so the
+  shipped APKs are optimized (the debug builds were the single biggest cost).
+- Still to do: publish the "Big Jump in Mobile Version" GitHub Release, and measure on a device.
+  No on-device FPS/RAM numbers can be measured here; use APK/.so size and the in-game overlay as
+  proxies and say so honestly.
 
 ## 5. Morizen-specific decisions already shipped
 
