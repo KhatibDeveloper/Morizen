@@ -159,6 +159,7 @@
   "Open {link} in your browser and enter this code:": "Abre {link} en tu navegador e introduce este código:",
   "Not prepared. Play downloads Minecraft {version} from Mojang for your account and prepares it.": "Sin preparar. Jugar descarga Minecraft {version} de Mojang para tu cuenta y lo prepara.",
   "Cancel": "Cancelar",
+  "Thanks to our subscribers for finding the broken build link.": "Gracias a nuestros suscriptores por encontrar el enlace de compilación roto.",
   "Native mods (experimental)": "Mods nativos (experimental)",
   "Native mods from the Mods page compile into the game with the launcher's own Rust. Not sandboxed: they can do anything you can on this computer.": "Los mods nativos de la página Mods se compilan en el juego con el compilador Rust del propio lanzador. No están aislados: pueden hacer cualquier cosa que tú puedas hacer en este ordenador.",
   "{version} plays in this instance.": "{version} se ejecuta en esta instancia.",

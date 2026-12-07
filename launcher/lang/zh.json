@@ -157,6 +157,7 @@
   "Your worlds, offline names and settings stay where they are.": "你的世界、离线名称和设置保持不变。",
   "Open {link} in your browser and enter this code:": "在浏览器中打开 {link}，然后输入此代码：",
   "Cancel": "取消",
+  "Thanks to our subscribers for finding the broken build link.": "感谢我们的订阅者发现了失效的构建链接。",
   "Sponsor": "赞助",
   "Not prepared. Play downloads Minecraft {version} from Mojang for your account and prepares it.": "未准备。点击“开始游戏”后，Morizen 会为你的账户从 Mojang 下载 Minecraft {version} 并完成准备。",
   "Delete old versions automatically": "自动删除旧版本",

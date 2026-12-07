@@ -159,6 +159,7 @@
   "Open {link} in your browser and enter this code:": "Ouvrez {link} dans votre navigateur et entrez ce code :",
   "Not prepared. Play downloads Minecraft {version} from Mojang for your account and prepares it.": "Pas préparé. Jouer télécharge Minecraft {version} depuis Mojang pour votre compte et le prépare.",
   "Cancel": "Annuler",
+  "Thanks to our subscribers for finding the broken build link.": "Merci à nos abonnés d'avoir signalé le lien de build cassé.",
   "Delete old versions automatically": "Supprimer automatiquement les anciennes versions",
   "Keeps the {count} newest, the one in use and the ones your instances use. Deleted versions install again from the Versions page.": "Garde les {count} plus récentes, celle utilisée et celles de vos instances. Une version supprimée se réinstalle depuis la page Versions.",
   "Installed versions use {size}.": "Les versions installées occupent {size}.",
