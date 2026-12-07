@@ -2309,6 +2309,7 @@ dependencies = [
  "android_logger",
  "bytemuck",
  "horizon-client",
+ "horizon-mods",
  "horizon-prepare",
  "horizon-protocol",
  "horizon-theme",
