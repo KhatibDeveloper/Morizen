@@ -3,7 +3,7 @@
 //! for to the renderer, and only while the player has the setting on.
 use std::time::Duration;
 
-use crate::Game;
+use super::Game;
 
 impl Game<'_> {
     /// Steps the resolution from the frame just drawn, when Dynamic Resolution is on. A phone

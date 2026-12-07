@@ -154,6 +154,8 @@ pub fn resident_bytes() -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     /// The overlay's memory line reads the kernel's own figure, so it matches `ps` (a test can
     /// only check that the parse path runs, on the systems that have it).
     #[test]
