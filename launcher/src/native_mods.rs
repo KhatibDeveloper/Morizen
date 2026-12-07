@@ -1,5 +1,5 @@
 //! Native mods (docs/native-mods.md), experimental and off by default: mixin bundles that
-//! levzzz5154's horizon-mixins (MIT, <https://github.com/horizon-rust/horizon-mixins>) applies to
+//! levzzz5154's horizon-mixins (MIT, <https://github.com/arismoko/horizon-mixins>) applies to
 //! Morizen's source, which the launcher then compiles into a game of its own with its portable Rust
 //! ([`rust_toolchain`]). Unlike `.hmod` mods they are not sandboxed: their code runs with the
 //! player's rights.
@@ -27,7 +27,7 @@ pub const INSTANCE: &str = "native-mods";
 const NAME: &str = "Native mods";
 const PREFIX: &str = "native-";
 /// horizon-mixins, for bundles that don't name the revision they were tested with.
-const MIXINS_GIT: &str = "https://github.com/horizon-rust/horizon-mixins";
+const MIXINS_GIT: &str = "https://github.com/arismoko/horizon-mixins";
 pub const MIXINS_REV: &str = "0d6b103c70633d8fd9443d8d0acd3aadaacedb06";
 /// The profile and features of the release's own game (game-build.yml).
 const PROFILE: &str = "release";
