@@ -137,7 +137,8 @@ too, the durable fix is to publish our own desktop game builds from this reposit
 
 ## 4c. Mobile optimization (branch `mobile-optimization`)
 
-Started off `main` at v1.0.5:
+Started off `main` at v1.0.5, committed, pushed, and `checks` (fmt, clippy, tests) passes; read the
+code before redoing any of it:
 
 - `crates/horizon-client-render/src/graphics.rs`: Android defaults (OpenGL first on 32-bit, Vulkan
   not required, resolution 75, entity/cave culling, chunk upload budget, dynamic resolution on,
@@ -165,6 +166,16 @@ Started off `main` at v1.0.5:
 - Still to do: publish the "Big Jump in Mobile Version" GitHub Release, and measure on a device.
   No on-device FPS/RAM numbers can be measured here; use APK/.so size and the in-game overlay as
   proxies and say so honestly.
+- `Cargo.lock` must list `horizon-mods` under `morizen-android`; `--locked` builds fail otherwise.
+
+## 4d. GitHub auth facts (2026-12-07)
+
+The Windows credential manager had stored `Kobi-KK` for `https://github.com`, which has **read-only**
+access to `its-Kobi/Morizen` (`push=false`; workflow dispatch, secrets and release creation get 403).
+Deleting that entry (`cmdkey /delete:"LegacyGeneric:target=git:https://github.com"`) and running
+`git push origin <branch>` makes GitHub's login window appear for the owner; after that the push and
+the API both work as `its-Kobi`. SSH (`git push git@github.com:its-Kobi/Morizen.git`) also works as
+`its-Kobi` and needs no login. Reading runs and logs worked with the `Kobi-KK` token too.
 
 ## 5. Morizen-specific decisions already shipped
 
