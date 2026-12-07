@@ -76,11 +76,11 @@ pub fn scan(game: &Path) -> Vec<Row> {
                     native: None,
                 });
                 rows.push(Row {
-                    file,
                     title: file.clone(),
                     description: String::new(),
                     on: false,
                     problem: Some(format!("Can't be read: {e}")),
+                    file,
                 });
             }
         }
@@ -256,7 +256,8 @@ pub fn export(game: &Path, out: &Path) -> Result<(PathBuf, usize), String> {
     let options = zip::write::SimpleFileOptions::default();
     let count = files.len();
     for relative in &files {
-        let bytes = fs::read(folder.join(relative)).map_err(|e| format!("{relative}: {e}"))?;
+        let bytes =
+            fs::read(folder.join(relative)).map_err(|e| format!("{}: {e}", relative.display()))?;
         zip.start_file(relative.to_string_lossy(), options)
             .map_err(|e| e.to_string())?;
         zip.write_all(&bytes).map_err(|e| e.to_string())?;
