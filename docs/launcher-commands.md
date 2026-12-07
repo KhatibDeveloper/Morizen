@@ -793,7 +793,7 @@ Search for packs Horizon loads, or for what a Java instance runs (made for its M
 - `TEXT`
 - `--kind` (mod, resource, modpack, shader, datapack)
 - `--everything`: Also what was made for other versions or runs only partly, each marked
-- `--source` (modrinth, curseforge, horizon)
+- `--source` (morizen)
 - `--instance`: The instance (default: the selected one)
 
 MCP: `mods_search`.
@@ -806,7 +806,7 @@ Say how well a Java mod runs in Horizon: its jar is downloaded (checksum checked
 
 - `PROJECT`
 - `--everything`: Allow a version made for another Minecraft version (1.21 and later)
-- `--source` (modrinth, curseforge, horizon)
+- `--source` (morizen)
 
 MCP: `mods_check`.
 
@@ -820,7 +820,7 @@ Install a pack and what it needs into an instance, by its id or slug (checksums 
 - `--world`: Install the project's data pack into this world of the instance (its name or folder)
 - `--instance`: The instance (default: the selected one)
 - `--everything`: Allow a version made for another Minecraft version
-- `--source` (modrinth, curseforge, horizon)
+- `--source` (morizen)
 
 MCP: `mods_install`.
 
