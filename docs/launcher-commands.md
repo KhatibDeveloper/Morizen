@@ -6,7 +6,7 @@ Every command of `horizon-launcher`, and the tool `horizon-launcher mcp` offers 
 
 ## `horizon-launcher versions`
 
-List Horizon releases, or the installed versions.
+List Morizen releases, or the installed versions.
 
     horizon-launcher versions
 
@@ -73,7 +73,7 @@ MCP: `server`, `server_command`, `server_log`, `server_stop`.
 
 ## `horizon-launcher native-build`
 
-Native mods (experimental, docs/native-mods.md): compile mixin bundles on the Horizon revision they pin, with the launcher's own Rust, as the version the "Native mods" instance plays. Not sandboxed: the mods' code runs with your rights.
+Native mods (experimental, docs/native-mods.md): compile mixin bundles on the Morizen revision they pin, with the launcher's own Rust, as the version the "Native mods" instance plays. Not sandboxed: the mods' code runs with your rights.
 
     horizon-launcher native-build [FOLDER]
 
@@ -226,7 +226,7 @@ MCP: `logs`.
 
 ## `horizon-launcher update`
 
-Look for a newer Horizon release and launcher, and install them.
+Look for a newer Morizen release and launcher, and install them.
 
     horizon-launcher update
 
@@ -236,7 +236,7 @@ MCP: `update`.
 
 ## `horizon-launcher desktop-entry`
 
-Linux: put Horizon in the applications menu (an entry and the icon, under $XDG_DATA_HOME), or take it out with --remove.
+Linux: put Morizen in the applications menu (an entry and the icon, under $XDG_DATA_HOME), or take it out with --remove.
 
     horizon-launcher desktop-entry
 
@@ -485,7 +485,7 @@ MCP: `instance_shortcut`.
 
 ## `horizon-launcher instance import`
 
-Import what a file is, as dropping it on the window does: a shared instance (a .mrpack without mod loaders, such as `instance export` writes, or a game folder zip) becomes a new instance; a Java modpack goes to the Modpacks import; a resource or shader pack goes into the instance; and a local Fabric/Quilt JAR goes into a matching Java instance (default: the selected one). Local JAR metadata is read without executing code, and existing files are never overwritten.
+Import what a file is, as dropping it on the window does: a shared instance (a .mrpack without mod loaders, such as `instance export` writes, or a game folder zip) becomes a new instance; a Java modpack goes to the Modpacks import; a resource or shader pack into the instance; a Fabric/Quilt JAR into a matching Java instance (default: selected).
 
     horizon-launcher instance import <FILE>
 
@@ -655,7 +655,7 @@ MCP: `packs_remove`, needs `confirm: true`.
 
 ## `horizon-launcher java list`
 
-The Java runtimes Horizon downloaded from Mojang and the ones installed on this computer.
+The Java runtimes Morizen downloaded from Mojang and the ones installed on this computer.
 
     horizon-launcher java list
 
@@ -786,7 +786,7 @@ MCP: `mods_list`.
 
 ## `horizon-launcher mods search`
 
-Search for packs Horizon loads, or for what a Java instance runs (made for its Minecraft version and loader).
+Search for packs Morizen loads, or for what a Java instance runs (made for its Minecraft version and loader).
 
     horizon-launcher mods search [TEXT]...
 
@@ -800,7 +800,7 @@ MCP: `mods_search`.
 
 ## `horizon-launcher mods check`
 
-Say how well a Java mod runs in Horizon: its jar is downloaded (checksum checked), carried over and read; the answer is kept.
+Say how well a Java mod runs in Morizen: its jar is downloaded (checksum checked), carried over and read; the answer is kept.
 
     horizon-launcher mods check <PROJECT>
 
