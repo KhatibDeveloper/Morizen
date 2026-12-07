@@ -168,6 +168,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(config::FILE), config::TEMPLATE).unwrap();
+        // Offline, so the names need no lookup at Mojang: the test must not depend on the network.
+        config::update(&dir, "server", "online_mode", toml::Value::Boolean(false)).unwrap();
         let s = |v: &[&str]| v.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>();
         run(&dir, "op", &s(&["Alex"])).unwrap();
         run(&dir, "whitelist", &s(&["add", "Steve"])).unwrap();
@@ -192,7 +194,6 @@ mod tests {
         // A running server owns the lists: without its API, nothing changes.
         let lock = supervisor::lock(&dir).unwrap();
         assert!(run(&dir, "op", &s(&["Alex"])).is_err());
-        config::update(&dir, "server", "online_mode", toml::Value::Boolean(false)).unwrap();
         assert!(run(&dir, "whitelist", &s(&["add", "Kai"])).is_err());
         drop(lock);
         assert!(
