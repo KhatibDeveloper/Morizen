@@ -491,3 +491,5 @@ bundled so the type is the same on every platform.
 ![Versions](docs/versions.png)
 ![Patch notes](docs/patch-notes.png)
 ![Settings](docs/settings.png)
+
+<!-- CI trigger test -->
