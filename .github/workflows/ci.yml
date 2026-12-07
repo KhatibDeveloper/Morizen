@@ -9,7 +9,7 @@ name: checks
 # never start this workflow. See docs/release-flow.md.
 on:
   push:
-    branches: [main]
+    branches: [main, ci-mobile-check]
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:

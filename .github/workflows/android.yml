@@ -8,7 +8,7 @@ name: Android foundation
 # itself) and the `apk` job bundles only that generated output.
 on:
   push:
-    branches: [main]
+    branches: [main, ci-mobile-check]
     paths:
       - 'crates/morizen-android/**'
       - 'crates/horizon-prepare/**'
