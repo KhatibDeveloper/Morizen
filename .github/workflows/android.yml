@@ -108,6 +108,20 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: morizen-android-debug-keystore-v1
+      # A release build has no signing config in Cargo.toml, and cargo-apk refuses to sign one
+      # without a keystore. Point it at the same debug keystore the debug builds used (same alias,
+      # same password), so an update installs over the version players already have. When the cache
+      # misses, make that keystore here rather than let the build fail.
+      - name: Make the signing key if the cache is empty
+        run: |
+          set -euo pipefail
+          keystore="$HOME/.android/debug.keystore"
+          if [ ! -f "$keystore" ]; then
+            mkdir -p "$(dirname "$keystore")"
+            keytool -genkeypair -keystore "$keystore" -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
       # The same app for the two phone ABIs: arm64 (all recent phones) and armv7 (older 32-bit
       # ones). cargo-apk writes one APK per run, so each is copied aside before the next build.
       # Release, not debug: an unoptimized debug build of the renderer is several times slower on
@@ -115,6 +129,8 @@ jobs:
       - name: Build the arm64 APK
         run: |
           set -euo pipefail
+          export CARGO_APK_RELEASE_KEYSTORE="$HOME/.android/debug.keystore"
+          export CARGO_APK_RELEASE_KEYSTORE_PASSWORD=android
           cargo apk build --release --manifest-path crates/morizen-android/Cargo.toml \
             --target aarch64-linux-android
           mkdir -p dist
@@ -122,6 +138,8 @@ jobs:
       - name: Build the armv7 APK
         run: |
           set -euo pipefail
+          export CARGO_APK_RELEASE_KEYSTORE="$HOME/.android/debug.keystore"
+          export CARGO_APK_RELEASE_KEYSTORE_PASSWORD=android
           cargo apk build --release --manifest-path crates/morizen-android/Cargo.toml \
             --target armv7-linux-androideabi
           mkdir -p dist
