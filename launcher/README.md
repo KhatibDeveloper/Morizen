@@ -493,3 +493,5 @@ bundled so the type is the same on every platform.
 ![Settings](docs/settings.png)
 
 <!-- CI trigger test -->
+
+<!-- CI trigger test 2 -->
