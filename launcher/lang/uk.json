@@ -159,6 +159,7 @@
   "Open {link} in your browser and enter this code:": "Відкрийте {link} у браузері та введіть цей код:",
   "Not prepared. Play downloads Minecraft {version} from Mojang for your account and prepares it.": "Не підготовлено. «Грати» завантажить Minecraft {version} від Mojang для вашого облікового запису й підготує його.",
   "Cancel": "Скасувати",
+  "Thanks to our subscribers for finding the broken build link.": "Дякуємо нашим підписникам за те, що знайшли зламане посилання на збірку.",
   "Native mods (experimental)": "Нативні моди (експериментально)",
   "Native mods from the Mods page compile into the game with the launcher's own Rust. Not sandboxed: they can do anything you can on this computer.": "Нативні моди зі сторінки «Моди» компілюються в гру власним Rust лаунчера. Без пісочниці: вони можуть робити все, що можете ви на цьому комп’ютері.",
   "{version} plays in this instance.": "Цей екземпляр використовує {version}.",

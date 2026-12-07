@@ -85,12 +85,8 @@ pub fn snapshot_digest_in(
     fetch: impl Fn(&str) -> Result<Option<Vec<u8>>, String>,
 ) -> Result<String, String> {
     let sums = fetch(&asset_url_in(repo, tag, SUMS))?;
-    let signature = fetch(&asset_url_in(
-        repo,
-        tag,
-        horizon_release_sign::SIGNATURE_V2,
-    ))?
-    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+    let signature = fetch(&asset_url_in(repo, tag, horizon_release_sign::SIGNATURE_V2))?
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
     horizon_release_sign::snapshot_digest(tag, asset, sums.as_deref(), signature.as_deref(), keys)
 }
 

@@ -4130,9 +4130,7 @@ mod tests {
     #[test]
     fn every_launcher_updates_to_the_newest_snapshot() {
         let asset = ASSET.unwrap_or("horizon-linux-x86_64.tar.gz");
-        let build = |url: &str| {
-            serde_json::json!([{"name": asset, "browser_download_url": url, "size": 1}])
-        };
+        let build = |url: &str| serde_json::json!([{"name": asset, "browser_download_url": url, "size": 1}]);
         let list = serde_json::json!([
             {"tag_name": "snapshot-2026-11-29-1db5e59", "name": "Snapshot 2026-11-29 · 1db5e59",
              "prerelease": true, "published_at": "2026-11-29T20:00:00Z", "assets": build("n")},
@@ -4174,11 +4172,7 @@ mod tests {
         // Snapshots come after every release, and the newer one after the older.
         assert!(compare_versions("snapshot-2026-11-29-1db5e59", "v0.3.5").is_gt());
         assert!(
-            compare_versions(
-                "snapshot-2026-11-29-1db5e59",
-                "snapshot-2026-11-22-aaaaaaa"
-            )
-            .is_gt()
+            compare_versions("snapshot-2026-11-29-1db5e59", "snapshot-2026-11-22-aaaaaaa").is_gt()
         );
     }
 

@@ -3873,11 +3873,9 @@ impl Launcher {
             .px(px(14.))
             .py(px(10.))
             .child(blocks::icon("heart", 16., t.accent))
-            .child(
-                text(theme::CAPTION)
-                    .text_color(t.muted)
-                    .child(tr("Thanks to our subscribers for finding the broken build link.")),
-            );
+            .child(text(theme::CAPTION).text_color(t.muted).child(tr(
+                "Thanks to our subscribers for finding the broken build link.",
+            )));
         let page = div()
             .flex()
             .flex_col()
